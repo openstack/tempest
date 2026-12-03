@@ -64,11 +64,14 @@ def rand_password(length=15):
                        (If it's smaller than 3, it's same as 3.)
     :return: a random password. The format is
         ``'<random upper letter>-<random number>-<random special character>
+        -<random lower letter>
         -<random ascii letters or digit characters or special symbols>'``
-        (e.g. ``G2*ac8&lKFFgh%2``)
+        (e.g. ``G2*ac8&lKFFgh%2``). The lower letter is only included when
+        length is greater than 3.
     :rtype: string
     """
     upper = random.choice(string.ascii_uppercase)
+    lower = random.choice(string.ascii_lowercase)
     ascii_char = string.ascii_letters
     digits = string.digits
     digit = random.choice(string.digits)
@@ -76,7 +79,12 @@ def rand_password(length=15):
     punc = random.choice(puncs)
     seed = ascii_char + digits + puncs
     pre = upper + digit + punc
-    password = pre + ''.join(random.choice(seed) for x in range(length - 3))
+    # Keystone password_regex settings commonly require a lower case
+    # letter as well, so make sure there is one when the length allows it.
+    if length > 3:
+        pre += lower
+    password = pre + ''.join(random.choice(seed)
+                             for x in range(length - len(pre)))
     return password
 
 

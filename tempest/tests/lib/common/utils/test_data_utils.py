@@ -85,6 +85,24 @@ class TestDataUtils(base.TestCase):
         # just in case.
         self.assertEqual(len(actual2), 3)
 
+    def test_rand_password_has_all_char_classes(self):
+        # Keystone password_regex settings often require upper case, lower
+        # case, digit and special characters, so every generated password
+        # must contain each of them.
+        for _ in range(1000):
+            actual = data_utils.rand_password()
+            self.assertEqual(len(actual), 15)
+            self.assertRegex(actual, "[A-Z]")
+            self.assertRegex(actual, "[a-z]")
+            self.assertRegex(actual, "[0-9]")
+            self.assertRegex(actual, "[~!@#%^&*_=+]")
+
+    def test_rand_password_with_len_4_has_lower(self):
+        for _ in range(100):
+            actual = data_utils.rand_password(4)
+            self.assertEqual(len(actual), 4)
+            self.assertRegex(actual, "[a-z]")
+
     def test_rand_url(self):
         actual = data_utils.rand_url()
         self.assertIsInstance(actual, str)
