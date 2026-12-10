@@ -50,10 +50,19 @@ done
 
 
 class NetDowntimeMeter(fixtures.Fixture):
-    def __init__(self, dest_ip, interval=0.2):
+    def __init__(self, dest_ip, interval=0.2, interface=None):
+        """Measure the downtime of dest_ip with a background ping.
+
+        :param dest_ip: the IP address to ping.
+        :param interval: the interval between pings, in seconds.
+        :param interface: optional value for ping's -I option: a source
+            address, an interface name or a VRF name, e.g. to ping inside
+            a VRF.
+        """
         self.dest_ip = dest_ip
         # Note: for intervals lower than 0.2 ping requires root privileges
         self.interval = float(interval)
+        self.interface = interface
         self.ping_process = None
 
     def _setUp(self):
@@ -62,9 +71,12 @@ class NetDowntimeMeter(fixtures.Fixture):
     def start_background_pinger(self):
         cmd = ['ping', '-q', '-s1']
         cmd.append('-i%g' % self.interval)
+        if self.interface:
+            cmd.extend(['-I', self.interface])
         cmd.append(self.dest_ip)
-        LOG.debug("Starting background pinger to '%s' with interval %g",
-                  self.dest_ip, self.interval)
+        LOG.debug("Starting background pinger to '%s' with interval %g%s",
+                  self.dest_ip, self.interval,
+                  ' through %s' % self.interface if self.interface else '')
         self.ping_process = subprocess.Popen(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.addCleanup(self.cleanup)
@@ -80,13 +92,20 @@ class NetDowntimeMeter(fixtures.Fixture):
         self.ping_process.send_signal(signal.SIGQUIT)
         # Example of the expected output:
         # 264/274 packets, 3% loss
-        output = self.ping_process.stderr.readline().strip().decode('utf-8')
-        if output and len(output.split()[0].split('/')) == 2:
-            succ, total = output.split()[0].split('/')
-            return (int(total) - int(succ)) * self.interval
-        else:
-            LOG.warning('Unexpected output obtained from the pinger: %s',
-                        output)
+        # ping may print other messages on stderr before it, e.g. when it is
+        # bound to a device without an address (ping -I <vrf>), it warns that
+        # the source address might be selected on another device. Skip them
+        # until the statistics line.
+        unexpected = []
+        for line in iter(self.ping_process.stderr.readline, b''):
+            output = line.strip().decode('utf-8')
+            if output and len(output.split()[0].split('/')) == 2:
+                succ, total = output.split()[0].split('/')
+                return (int(total) - int(succ)) * self.interval
+            if output:
+                unexpected.append(output)
+        LOG.warning('Unexpected output obtained from the pinger: %s',
+                    '\n'.join(unexpected))
 
 
 class MetadataDowntimeMeter(fixtures.Fixture):
